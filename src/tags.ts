@@ -7,6 +7,16 @@ export type SockmasterTagStatus = 'blocked' | 'confirmed' | 'banned';
 export type AltmasterTagStatus = 'suspected' | 'proven';
 export type Tag = SockmasterTag | SockpuppetTag;
 
+/**
+ * {{sockpuppet}} and {{sockpuppeteer}} with their enwiki template redirects
+ */
+export const SOCK_TAG_TEMPLATE_NAMES = [
+  'sockpuppet', 'sock', 'sock puppet', 'socksuspect', 'socksuspect2', 'suspectedsockpuppet',
+  'sockunknown', 'blockedsock', 'checkedsockpuppet-nb', 'checked sockpuppet-nb',
+  'checked sock-nb', 'checked-sock-nb', 'checkedsock-nb',
+  'sockpuppeteer', 'sockmaster', 'puppetmaster', 'puppeteer', 'socker', 'sockpuppetteer',
+];
+
 export class SockpuppetTag {
   master: string;
   status: SockpuppetTagStatus;

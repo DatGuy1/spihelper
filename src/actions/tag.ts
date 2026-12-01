@@ -1,5 +1,12 @@
 import { type GlobalUser, type MasterNeeds, type UserRow } from '../types';
-import { type Tag, isSockmasterTag, isSockpuppetTag, parseUserTags } from '../tags.ts';
+import {
+  SOCK_TAG_TEMPLATE_NAMES,
+  type Tag,
+  isSockmasterTag,
+  isSockpuppetTag,
+  parseUserTags,
+} from '../tags.ts';
+import { type TemplateSpan, findTemplateSpans } from '../template.ts';
 import { spiHelperSettings } from '../options';
 import {
   spiHelperEditPage,
@@ -53,32 +60,35 @@ function tagArraysEqual(tags1: Tag[], tags2: Tag[]): boolean {
 }
 
 /**
- * Replace the first sock/sockmaster template with `replacement`,
- * and remove all later ones (including their whole line)
+ * Every sock tag on the page in order, skipping one nested inside another's span
  */
-function replaceSockTemplates(pageText: string, replacement: string): string {
-  const templateRegex = /\n?\{\{\s*sock\w*\b[\s\S]*?}}/gi;
+function findSockTagSpans(pageText: string): TemplateSpan[] {
+  const spans = SOCK_TAG_TEMPLATE_NAMES
+    .flatMap(name => findTemplateSpans(name, pageText))
+    .sort((a, b) => a.start - b.start);
+  return spans.filter((span, i) => !spans.slice(0, i).some(prev => span.start < prev.end));
+}
 
-  const matches = [...pageText.matchAll(templateRegex)];
-  if (matches.length === 0) {
+/**
+ * Replace the first sock/sockmaster template with `replacement`, and remove all later ones.
+ * A removed tag alone on its line takes that line with it
+ */
+export function replaceSockTemplates(pageText: string, replacement: string): string {
+  const spans = findSockTagSpans(pageText);
+  const [first, ...rest] = spans;
+  if (!first) {
     // No existing templates, replace all content
     return replacement;
   }
 
-  const firstMatch = matches[0];
-  if (!firstMatch) {
-    // should not happen as we check matches.length above
-    return replacement;
+  // Back to front, so each splice leaves the offsets of the spans before it valid
+  for (const span of rest.reverse()) {
+    const ownsLine = pageText[span.start - 1] === '\n'
+      && (span.end === pageText.length || pageText[span.end] === '\n');
+    const cutFrom = ownsLine ? span.start - 1 : span.start;
+    pageText = pageText.slice(0, cutFrom) + pageText.slice(span.end);
   }
-  const matchText = firstMatch[0];
-  pageText = pageText.replace(matchText, () => replacement);
-
-  matches.slice(1).forEach((match) => {
-    const matchText = match[0];
-    pageText = pageText.replace(matchText, '');
-  });
-
-  return pageText;
+  return pageText.slice(0, first.start) + replacement + pageText.slice(first.end);
 }
 
 /**
