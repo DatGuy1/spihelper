@@ -477,6 +477,8 @@ export async function spiHelperRenderText(
     action: 'parse',
     prop: 'text',
     pst: true,
+    disabletoc: true,
+    disableeditsection: true,
     text: text,
     title: title,
   };
