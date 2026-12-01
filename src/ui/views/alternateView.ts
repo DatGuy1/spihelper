@@ -440,30 +440,25 @@ export const AlternateViewComponent = defineComponent({
       const $reasonSearchOrigin: JQuery = $('form#checkuserform', document);
       const searchReason = $('#checkreason input', $reasonSearchOrigin).val();
 
-      if (typeof searchReason === 'string') {
-        const caseName = SPI_CASE_REGEX.exec(searchReason)?.[1];
-        if (caseName) {
-          this.targetCase = caseName;
-          return;
-        }
-      }
-
+      const caseName = typeof searchReason === 'string'
+        ? SPI_CASE_REGEX.exec(searchReason)?.[1]
+        : undefined;
       const searchTarget = $('#checktarget input', $reasonSearchOrigin).val();
-      if (typeof searchTarget === 'string') {
-        // So people don't accidentally leak IPs. Unsure if necessary.
-        if (!mw.util.isIPAddress(searchTarget, true)) {
-          this.targetCase = searchTarget;
-        }
+      if (caseName) {
+        this.targetCase = caseName;
+      }
+      else if (typeof searchTarget === 'string' && !mw.util.isIPAddress(searchTarget, true)) {
+        this.targetCase = searchTarget;
       }
 
       const $userSearchOrigin: JQuery<Element> | JQuery<Document> = $('table.mw-checkuser-helper-table', document);
       const sockList = $userSearchOrigin.find('td a.mw-userlink > bdi');
-      await this.populateUserRows(sockList);
+      await this.populateUserRows(sockList, false);
     },
     async initialiseSIView() {
       const $searchOrigin: JQuery<Element> | JQuery<Document> = $('ul.mw-checkuser-suggestedinvestigations-users', document);
       const sockList = $searchOrigin.find('li a.mw-userlink > bdi');
-      await this.populateUserRows(sockList);
+      await this.populateUserRows(sockList, true);
     },
     async openSpamSection(sectionId: number) {
       if (!this.open) {
@@ -500,7 +495,7 @@ export const AlternateViewComponent = defineComponent({
         this.accountsLoading = false;
       }
     },
-    async populateUserRows(sockElementList: JQuery<Element>) {
+    async populateUserRows(sockElementList: JQuery<Element>, preselectIPs: boolean) {
       const allSocks: UserRow[] = [];
       const allUsernames = new Set<string>();
       for (const entryElement of sockElementList) {
@@ -511,14 +506,17 @@ export const AlternateViewComponent = defineComponent({
         allSocks.push(generateUserRow(username, this.state));
         allUsernames.add(username);
       }
-      if (allSocks.length > 0 && allSocks[0]) {
-        this.targetCase = allSocks[0].username;
+      const firstAccount = allSocks.find(row => !mw.util.isIPAddress(row.username, true));
+      if (!this.targetCase && firstAccount) {
+        this.targetCase = firstAccount.username;
       }
       this.accountsLoading = true;
       try {
+        const isPossible = (row: UserRow) =>
+          !preselectIPs && mw.util.isIPAddress(row.username, true);
         const allRows = await prefetchSockRows({
-          likelySocks: allSocks,
-          possibleSocks: [],
+          likelySocks: allSocks.filter(row => !isPossible(row)),
+          possibleSocks: allSocks.filter(isPossible),
           blockData: this.blockData,
           state: this.state,
           spiCase: this.loadedCase(),
