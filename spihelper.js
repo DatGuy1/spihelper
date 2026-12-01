@@ -1055,6 +1055,8 @@ ${body}` : body;
       action: "parse",
       prop: "text",
       pst: true,
+      disabletoc: true,
+      disableeditsection: true,
       text,
       title
     };
@@ -2235,6 +2237,28 @@ ${body}` : body;
   }
 
   // src/tags.ts
+  var SOCK_TAG_TEMPLATE_NAMES = [
+    "sockpuppet",
+    "sock",
+    "sock puppet",
+    "socksuspect",
+    "socksuspect2",
+    "suspectedsockpuppet",
+    "sockunknown",
+    "blockedsock",
+    "checkedsockpuppet-nb",
+    "checked sockpuppet-nb",
+    "checked sock-nb",
+    "checked-sock-nb",
+    "checkedsock-nb",
+    "sockpuppeteer",
+    "sockmaster",
+    "puppetmaster",
+    "puppeteer",
+    "socker",
+    "sockpuppetteer"
+  ];
+
   class SockpuppetTag {
     master;
     status;
@@ -5463,23 +5487,24 @@ ${heading}`);
     }
     return true;
   }
+  function findSockTagSpans(pageText) {
+    const spans = SOCK_TAG_TEMPLATE_NAMES.flatMap((name) => findTemplateSpans(name, pageText)).sort((a, b) => a.start - b.start);
+    return spans.filter((span, i) => !spans.slice(0, i).some((prev) => span.start < prev.end));
+  }
   function replaceSockTemplates(pageText, replacement) {
-    const templateRegex = /\n?\{\{\s*sock\w*\b[\s\S]*?}}/gi;
-    const matches = [...pageText.matchAll(templateRegex)];
-    if (matches.length === 0) {
+    const spans = findSockTagSpans(pageText);
+    const [first, ...rest] = spans;
+    if (!first) {
       return replacement;
     }
-    const firstMatch = matches[0];
-    if (!firstMatch) {
-      return replacement;
+    for (const span of rest.reverse()) {
+      const ownsLine = pageText[span.start - 1] === `
+` && (span.end === pageText.length || pageText[span.end] === `
+`);
+      const cutFrom = ownsLine ? span.start - 1 : span.start;
+      pageText = pageText.slice(0, cutFrom) + pageText.slice(span.end);
     }
-    const matchText = firstMatch[0];
-    pageText = pageText.replace(matchText, () => replacement);
-    matches.slice(1).forEach((match) => {
-      const matchText = match[0];
-      pageText = pageText.replace(matchText, "");
-    });
-    return pageText;
+    return pageText.slice(0, first.start) + replacement + pageText.slice(first.end);
   }
   async function spiHelperTagUser(opts) {
     const { sock, pageText, blocked, globalUser: userInfo, tagNonLocalAccounts } = opts;
@@ -7168,6 +7193,7 @@ ${heading}`);
       </div>
       <filing-view v-model:open="filingViewOpen" :report="caseActions.file" :accounts="accounts"
                    :master="caseActions.block.data.master" :reported="sectionAccountNames"
+                   :blocked="caseActions.block.data.userBlocks"
                    @save="onReportSaved" @add-account="onReportAccountAdded" />
       <pending-report v-if="caseActions.file.enabled" :report="caseActions.file.data"
                       :master="caseActions.block.data.master"
@@ -9817,7 +9843,8 @@ ${heading}`);
         </div>
       </div>
       <filing-view v-model:open="filingViewOpen" :report="report" :accounts="accounts"
-                   :master="blockData.master" @save="onReportSaved" @add-account="onReportAccountAdded" />
+                   :master="blockData.master" :blocked="blockData.userBlocks"
+                   @save="onReportSaved" @add-account="onReportAccountAdded" />
       <pending-report v-if="caseLoaded && report.enabled" :report="report.data" :master="blockData.master"
                       @edit="filingViewOpen = true" @discard="discardReport" />
       <div v-if="caseLoaded">
@@ -9891,14 +9918,14 @@ ${heading}`);
   });
   // src/ui/views/filingView.ts
   function getDefaultReportSocks(opts) {
-    const { accounts, master, reported } = opts;
-    return accounts.filter((row) => row.block.block && row.username !== master && !reported.has(row.username)).map((row) => row.username);
+    const { accounts, master, reported, blocked } = opts;
+    return accounts.filter((row) => row.block.block && row.username !== master && !reported.has(row.username) && !blocked.has(row.username)).map((row) => row.username);
   }
   function draftFromReport(opts) {
-    const { report, accounts, master, reported } = opts;
+    const { report, accounts, master, reported, blocked } = opts;
     if (!report.enabled) {
       return {
-        socks: getDefaultReportSocks({ accounts, master, reported }),
+        socks: getDefaultReportSocks({ accounts, master, reported, blocked }),
         evidence: "",
         status: "nochange",
         commentEnabled: false,
@@ -9915,8 +9942,8 @@ ${heading}`);
     };
   }
   function resumeReportSocks(opts) {
-    const { draft, accounts, master, reported, accountsAtClose } = opts;
-    const newDefaults = getDefaultReportSocks({ accounts, master, reported }).filter((username) => !accountsAtClose.has(username));
+    const { draft, accounts, master, reported, blocked, accountsAtClose } = opts;
+    const newDefaults = getDefaultReportSocks({ accounts, master, reported, blocked }).filter((username) => !accountsAtClose.has(username));
     return [...new Set([...draft.socks, ...newDefaults])];
   }
   function reportFromDraft(draft) {
@@ -9957,7 +9984,8 @@ ${heading}`);
       report: { type: Object, required: true },
       accounts: { type: Array, required: true },
       master: { type: String, required: true },
-      reported: { type: Set, default: () => new Set }
+      reported: { type: Set, default: () => new Set },
+      blocked: { type: Map, required: true }
     },
     emits: ["update:open", "save", "add-account"],
     data() {
@@ -9966,7 +9994,8 @@ ${heading}`);
           report: this.report,
           accounts: this.accounts,
           master: this.master,
-          reported: this.reported
+          reported: this.reported,
+          blocked: this.blocked
         }),
         accountsAtClose: new Set,
         newSock: "",
@@ -10011,7 +10040,8 @@ ${heading}`);
             report: this.report,
             accounts: this.accounts,
             master: this.master,
-            reported: this.reported
+            reported: this.reported,
+            blocked: this.blocked
           });
           this.newSock = "";
         } else if (isOpen) {
@@ -10020,6 +10050,7 @@ ${heading}`);
             accounts: this.accounts,
             master: this.master,
             reported: this.reported,
+            blocked: this.blocked,
             accountsAtClose: this.accountsAtClose
           });
         }
