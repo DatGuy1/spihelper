@@ -16,6 +16,7 @@ const accounts = [
   makeUserRow('Bob'),
 ];
 const noneReported: ReadonlySet<string> = new Set();
+const noneBlocked: ReadonlyMap<string, unknown> = new Map();
 
 function makeDraft(overrides: Partial<ReportDraft> = {}): ReportDraft {
   return {
@@ -30,18 +31,24 @@ function makeDraft(overrides: Partial<ReportDraft> = {}): ReportDraft {
 
 describe('getDefaultReportSocks', () => {
   test('lists the accounts being blocked, but not the master the case is named after', () => {
-    expect(getDefaultReportSocks({ accounts, master: 'Foo', reported: noneReported }))
+    expect(getDefaultReportSocks({ accounts, master: 'Foo', reported: noneReported, blocked: noneBlocked }))
       .toEqual(['Alice']);
   });
 
   test('lists nobody when nobody is being blocked', () => {
-    expect(getDefaultReportSocks({ accounts: [makeUserRow('Alice')], master: 'Foo', reported: noneReported }))
+    expect(getDefaultReportSocks({ accounts: [makeUserRow('Alice')], master: 'Foo', reported: noneReported, blocked: noneBlocked }))
       .toEqual([]);
   });
 
   test('leaves out accounts an earlier report already lists, so they are not reported twice', () => {
-    expect(getDefaultReportSocks({ accounts, master: 'Foo', reported: new Set(['Alice']) }))
+    expect(getDefaultReportSocks({ accounts, master: 'Foo', reported: new Set(['Alice']), blocked: noneBlocked }))
       .toEqual([]);
+  });
+
+  test('leaves out accounts that are already blocked, whose block box is forced on', () => {
+    expect(getDefaultReportSocks({
+      accounts, master: 'Foo', reported: noneReported, blocked: new Map([['Alice', {}]]),
+    })).toEqual([]);
   });
 });
 
@@ -49,7 +56,7 @@ describe('draftFromReport', () => {
   test('starts from the defaults when there is no report yet', () => {
     const report: CaseAction<CaseReport> = { enabled: false, data: { socks: [], evidence: '' } };
 
-    expect(draftFromReport({ report, accounts, master: 'Foo', reported: noneReported })).toEqual(makeDraft({ evidence: '' }));
+    expect(draftFromReport({ report, accounts, master: 'Foo', reported: noneReported, blocked: noneBlocked })).toEqual(makeDraft({ evidence: '' }));
   });
 
   test('picks up a saved report, leaving the status its comment forced unchosen', () => {
@@ -58,7 +65,7 @@ describe('draftFromReport', () => {
       data: { socks: ['Bob'], evidence: 'x', status: 'closed', adminComment: 'Blocked.' },
     };
 
-    expect(draftFromReport({ report, accounts, master: 'Foo', reported: noneReported })).toEqual({
+    expect(draftFromReport({ report, accounts, master: 'Foo', reported: noneReported, blocked: noneBlocked })).toEqual({
       socks: ['Bob'],
       evidence: 'x',
       status: 'nochange',
@@ -110,7 +117,7 @@ describe('reportFromDraft', () => {
       };
 
       expect(report.data.status).toBe('closed');
-      expect(draftFromReport({ report, accounts, master: 'Foo', reported: noneReported }))
+      expect(draftFromReport({ report, accounts, master: 'Foo', reported: noneReported, blocked: noneBlocked }))
         .toMatchObject({ commentEnabled: true, status: 'nochange' });
     });
   });
@@ -217,6 +224,7 @@ describe('resumeReportSocks', () => {
       accounts: grown,
       master: 'Foo',
       reported: noneReported,
+      blocked: noneBlocked,
       accountsAtClose: new Set(['Foo', 'Alice', 'Bob']),
     })).toEqual(['Carol']);
   });
@@ -227,6 +235,7 @@ describe('resumeReportSocks', () => {
       accounts,
       master: 'Foo',
       reported: noneReported,
+      blocked: noneBlocked,
       accountsAtClose: new Set(['Foo', 'Alice', 'Bob']),
     })).toEqual([]);
   });
@@ -239,6 +248,7 @@ describe('reopening the filing view', () => {
     accounts: UserRow[];
     master: string;
     reported: ReadonlySet<string>;
+    blocked: ReadonlyMap<string, unknown>;
     draft: ReportDraft;
     newSock: string;
     keepDraft: boolean;
@@ -263,6 +273,7 @@ describe('reopening the filing view', () => {
       accounts,
       master: 'Foo',
       reported: noneReported,
+      blocked: noneBlocked,
       draft: makeDraft({ evidence: 'Typed but not saved.' }),
       newSock: '',
       keepDraft: false,

@@ -15,16 +15,23 @@ export interface ReportDraft {
 }
 
 /**
- * The accounts a new report lists by default: the ones being blocked, minus the master,
- * since the case is already named after them, and minus any an earlier report already
- * lists.
+ * The accounts a new report lists by default: the ones about to be blocked, minus the
+ * master, since the case is already named after them, and minus any an earlier report
+ * already lists. An account that is already blocked has its block box forced on, so that
+ * tick says nothing about this report and doesn't count
  */
 export function getDefaultReportSocks(opts: {
-  accounts: UserRow[]; master: string; reported: ReadonlySet<string>;
+  accounts: UserRow[];
+  master: string;
+  reported: ReadonlySet<string>;
+  blocked: ReadonlyMap<string, unknown>;
 }): string[] {
-  const { accounts, master, reported } = opts;
+  const { accounts, master, reported, blocked } = opts;
   return accounts
-    .filter(row => row.block.block && row.username !== master && !reported.has(row.username))
+    .filter(row => row.block.block
+      && row.username !== master
+      && !reported.has(row.username)
+      && !blocked.has(row.username))
     .map(row => row.username);
 }
 
@@ -37,11 +44,12 @@ export function draftFromReport(opts: {
   accounts: UserRow[];
   master: string;
   reported: ReadonlySet<string>;
+  blocked: ReadonlyMap<string, unknown>;
 }): ReportDraft {
-  const { report, accounts, master, reported } = opts;
+  const { report, accounts, master, reported, blocked } = opts;
   if (!report.enabled) {
     return {
-      socks: getDefaultReportSocks({ accounts, master, reported }),
+      socks: getDefaultReportSocks({ accounts, master, reported, blocked }),
       evidence: '',
       status: 'nochange',
       commentEnabled: false,
@@ -67,10 +75,11 @@ export function resumeReportSocks(opts: {
   accounts: UserRow[];
   master: string;
   reported: ReadonlySet<string>;
+  blocked: ReadonlyMap<string, unknown>;
   accountsAtClose: ReadonlySet<string>;
 }): string[] {
-  const { draft, accounts, master, reported, accountsAtClose } = opts;
-  const newDefaults = getDefaultReportSocks({ accounts, master, reported })
+  const { draft, accounts, master, reported, blocked, accountsAtClose } = opts;
+  const newDefaults = getDefaultReportSocks({ accounts, master, reported, blocked })
     .filter(username => !accountsAtClose.has(username));
   return [...new Set([...draft.socks, ...newDefaults])];
 }
@@ -139,12 +148,18 @@ export const FilingViewComponent = defineComponent({
     master: { type: String, required: true },
     // Accounts an earlier report on the case already lists
     reported: { type: Set as PropType<ReadonlySet<string>>, default: () => new Set<string>() },
+    // Accounts that are blocked already, which a fresh draft leaves unticked
+    blocked: { type: Map as PropType<ReadonlyMap<string, unknown>>, required: true },
   },
   emits: ['update:open', 'save', 'add-account'],
   data(): Data {
     return {
       draft: draftFromReport({
-        report: this.report, accounts: this.accounts, master: this.master, reported: this.reported,
+        report: this.report,
+        accounts: this.accounts,
+        master: this.master,
+        reported: this.reported,
+        blocked: this.blocked,
       }),
       accountsAtClose: new Set(),
       newSock: '',
@@ -203,6 +218,7 @@ export const FilingViewComponent = defineComponent({
           accounts: this.accounts,
           master: this.master,
           reported: this.reported,
+          blocked: this.blocked,
         });
         this.newSock = '';
       }
@@ -212,6 +228,7 @@ export const FilingViewComponent = defineComponent({
           accounts: this.accounts,
           master: this.master,
           reported: this.reported,
+          blocked: this.blocked,
           accountsAtClose: this.accountsAtClose,
         });
       }

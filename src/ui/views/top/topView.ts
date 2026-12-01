@@ -855,6 +855,7 @@ export const TopViewComponent = defineComponent({
       </div>
       <filing-view v-model:open="filingViewOpen" :report="caseActions.file" :accounts="accounts"
                    :master="caseActions.block.data.master" :reported="sectionAccountNames"
+                   :blocked="caseActions.block.data.userBlocks"
                    @save="onReportSaved" @add-account="onReportAccountAdded" />
       <pending-report v-if="caseActions.file.enabled" :report="caseActions.file.data"
                       :master="caseActions.block.data.master"

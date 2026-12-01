@@ -589,7 +589,8 @@ export const AlternateViewComponent = defineComponent({
         </div>
       </div>
       <filing-view v-model:open="filingViewOpen" :report="report" :accounts="accounts"
-                   :master="blockData.master" @save="onReportSaved" @add-account="onReportAccountAdded" />
+                   :master="blockData.master" :blocked="blockData.userBlocks"
+                   @save="onReportSaved" @add-account="onReportAccountAdded" />
       <pending-report v-if="caseLoaded && report.enabled" :report="report.data" :master="blockData.master"
                       @edit="filingViewOpen = true" @discard="discardReport" />
       <div v-if="caseLoaded">
