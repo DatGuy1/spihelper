@@ -1,5 +1,5 @@
 import { spiHelperEditPage, spiHelperGetPageRev } from './api.ts';
-import type { WatchOption } from './types/api.ts';
+import type { WatchOption } from './types';
 import { spiHelperGetInterwikiPrefix, spiHelperNormalizeUsername } from './utils.ts';
 
 export class SpiPageContext {

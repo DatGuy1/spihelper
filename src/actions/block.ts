@@ -58,7 +58,8 @@ export function buildBlockSummary(
 ) {
   let blockSummary = 'Abusing [[WP:SOCK|multiple accounts]]';
   if (context.source === 'spi' && context.valid) {
-    blockSummary += `: Please see: [[${context.pageName}]]`;
+    // Prefixed name so clicking from Special:CentralAuth takes you to the correct place
+    blockSummary += `: Please see: [[${context.prefixedName}]]`;
   }
   if (spiHelperIsCheckuser() && blockOptions.cuBlock) {
     const cuBlockTemplate = isIP ? '{{checkuserblock}}' : '{{checkuserblock-account}}';
